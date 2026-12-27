@@ -41,6 +41,7 @@ public class UnlockedItemsDataProvider extends AbstractDataProvider {
                 }
                 unlockedItemsMap = new ConcurrentHashMap<>(map);
                 unlockedItemsMap.keySet().removeAll(ExcludedItemIds.IDS);
+                notifyListenersOnFullUpdate();
             }
 
             @Override
@@ -138,14 +139,52 @@ public class UnlockedItemsDataProvider extends AbstractDataProvider {
         unlockedItemsMapListeners.remove(listener);
     }
 
-    public CompletableFuture<Void> addUnlockedItem(UnlockedItem unlockedItem) {
+    /**
+     * Unlocks the item, unless there already is an unlock for it. In that case the existing unlock
+     * is kept.
+     *
+     * @return the unlock that is stored afterwards: the given one, or the one that already existed
+     */
+    public CompletableFuture<UnlockedItem> addUnlockedItem(UnlockedItem unlockedItem) {
         if (getState().get() != State.Ready) {
-            CompletableFuture<Void> future = new CompletableFuture<>();
+            CompletableFuture<UnlockedItem> future = new CompletableFuture<>();
             future.completeExceptionally(new IllegalStateException("State is not ready"));
             return future;
         }
-        unlockedItemsMap.put(unlockedItem.getId(), unlockedItem);
-        return keyValueStoragePort.update(unlockedItem.getId(), unlockedItem);
+        // Add it before the write completes, so the same item is not unlocked again in the meantime
+        UnlockedItem existingItem = unlockedItemsMap.putIfAbsent(unlockedItem.getId(), unlockedItem);
+        if (existingItem != null) {
+            return CompletableFuture.completedFuture(existingItem);
+        }
+        return keyValueStoragePort.createIfAbsent(unlockedItem.getId(), unlockedItem)
+            .whenComplete((storedItem, throwable) -> settleUnlockedItem(unlockedItem, storedItem));
+    }
+
+    // storedItem is null when the write failed: the item is then removed, so it can be tried again
+    private void settleUnlockedItem(UnlockedItem addedItem, UnlockedItem storedItem) {
+        ConcurrentHashMap<Integer, UnlockedItem> map = unlockedItemsMap;
+        if (map == null) {
+            return;
+        }
+        // Compare by reference: a different instance came from storage and is newer
+        map.computeIfPresent(
+            addedItem.getId(),
+            (__, current) -> current == addedItem ? storedItem : current
+        );
+        if (!addedItem.equals(storedItem)) {
+            log.debug("Unlock of item with id {} was not stored, stored is: {}", addedItem.getId(), storedItem);
+            notifyListenersOnFullUpdate();
+        }
+    }
+
+    private void notifyListenersOnFullUpdate() {
+        for (UnlockedItemsMapListener listener : unlockedItemsMapListeners) {
+            try {
+                listener.onFullUpdate();
+            } catch (Exception ex) {
+                log.error("unlockedItemFullUpdateListener: onFullUpdate", ex);
+            }
+        }
     }
 
     public CompletableFuture<Void> removeUnlockedItemById(int itemId) {
@@ -160,5 +199,9 @@ public class UnlockedItemsDataProvider extends AbstractDataProvider {
     public interface UnlockedItemsMapListener {
         void onUpdate(UnlockedItem unlockedItem);
         void onDelete(UnlockedItem unlockedItem);
+
+        /** The map was synchronized with storage. This is not a new unlock. */
+        default void onFullUpdate() {
+        }
     }
 }

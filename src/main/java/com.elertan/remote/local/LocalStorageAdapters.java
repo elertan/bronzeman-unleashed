@@ -103,6 +103,31 @@ public final class LocalStorageAdapters {
         }
 
         @Override
+        public CompletableFuture<V> createIfAbsent(K key, V value) {
+            return CompletableFuture.supplyAsync(() -> {
+                ensureLoaded();
+                V existing = cache.putIfAbsent(key, value);
+                if (existing != null) {
+                    return existing;
+                }
+                try {
+                    flush();
+                } catch (RuntimeException e) {
+                    // Not stored, so a next attempt must not see it as existing
+                    cache.remove(key);
+                    throw e;
+                }
+
+                notifyKeyValueListeners(
+                    listeners,
+                    listener -> listener.onUpdate(key, value),
+                    "Local key-value listener failed during create"
+                );
+                return value;
+            }, executor);
+        }
+
+        @Override
         public CompletableFuture<Void> updateAll(Map<K, V> map) {
             return CompletableFuture.runAsync(() -> {
                 cache = new HashMap<>(map);
@@ -303,6 +328,20 @@ public final class LocalStorageAdapters {
                 "In-memory key-value listener failed during update"
             );
             return CompletableFuture.completedFuture(null);
+        }
+
+        @Override
+        public CompletableFuture<V> createIfAbsent(K key, V value) {
+            V existing = cache.putIfAbsent(key, value);
+            if (existing != null) {
+                return CompletableFuture.completedFuture(existing);
+            }
+            notifyKeyValueListeners(
+                listeners,
+                listener -> listener.onUpdate(key, value),
+                "In-memory key-value listener failed during create"
+            );
+            return CompletableFuture.completedFuture(value);
         }
 
         @Override
