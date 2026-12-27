@@ -176,7 +176,8 @@ public class FirebaseKeyListStorageAdapterBase<K, V> implements KeyListStoragePo
         return localCache;
     }
 
-    private void sseListener(FirebaseSSE event) {
+    private void sseListener(FirebaseSSE streamEvent) {
+        FirebaseSSE event = streamEvent.scopedTo(basePath);
         FirebaseSSEType type = event.getType();
         if (type != FirebaseSSEType.Put) {
             return;

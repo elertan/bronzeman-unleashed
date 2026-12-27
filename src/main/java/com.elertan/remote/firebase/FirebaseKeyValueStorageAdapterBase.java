@@ -91,6 +91,13 @@ public class FirebaseKeyValueStorageAdapterBase<K, V> implements KeyValueStorage
     }
 
     @Override
+    public CompletableFuture<V> createIfAbsent(K key, V value) {
+        String path = basePath + "/" + keyToStringTransformer.apply(key);
+        return db.putIfAbsent(path, gson.toJsonTree(value))
+            .thenApply(this.deserializeFromJsonElement);
+    }
+
+    @Override
     public CompletableFuture<Void> updateAll(Map<K, V> map) {
         Map<K, JsonElement> jsonElementMap = new HashMap<>();
         for (Map.Entry<K, V> entry : map.entrySet()) {
@@ -117,7 +124,8 @@ public class FirebaseKeyValueStorageAdapterBase<K, V> implements KeyValueStorage
         listeners.remove(listener);
     }
 
-    private void sseListener(FirebaseSSE event) {
+    private void sseListener(FirebaseSSE streamEvent) {
+        FirebaseSSE event = streamEvent.scopedTo(basePath);
         FirebaseSSEType type = event.getType();
         if (type != FirebaseSSEType.Put) {
             return;
@@ -134,10 +142,9 @@ public class FirebaseKeyValueStorageAdapterBase<K, V> implements KeyValueStorage
         if (pathPartsLength == 1) {
             // Full update
             JsonElement jsonElement = event.getData();
-            Map<K, V> map = null;
+            Map<K, V> map = new HashMap<>();
             if (jsonElement != null && !jsonElement.isJsonNull()) {
                 JsonObject obj = jsonElement.getAsJsonObject();
-                map = new HashMap<>();
                 for (Map.Entry<String, JsonElement> entry : obj.entrySet()) {
                     K key = stringToKeyTransformer.apply(entry.getKey());
                     JsonElement entryValue = entry.getValue();

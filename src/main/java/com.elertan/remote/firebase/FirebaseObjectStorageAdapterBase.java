@@ -101,7 +101,8 @@ public class FirebaseObjectStorageAdapterBase<T> implements ObjectStoragePort<T>
         listeners.remove(listener);
     }
 
-    private void sseListener(FirebaseSSE event) {
+    private void sseListener(FirebaseSSE streamEvent) {
+        FirebaseSSE event = streamEvent.scopedTo(this.path);
         FirebaseSSEType type = event.getType();
         if (type != FirebaseSSEType.Put) {
             return;

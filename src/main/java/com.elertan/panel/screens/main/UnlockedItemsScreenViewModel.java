@@ -48,6 +48,11 @@ public class UnlockedItemsScreenViewModel extends BaseViewModel {
             public void onDelete(UnlockedItem unlockedItem) {
                 allUnlockedItems.set(allUnlockedItemsSupplier.get());
             }
+
+            @Override
+            public void onFullUpdate() {
+                allUnlockedItems.set(allUnlockedItemsSupplier.get());
+            }
         };
         unlockedItemsDataProvider.addUnlockedItemsMapListener(unlockedItemsMapListener);
         unlockedItemsStateSubscription = unlockedItemsDataProvider.getState().subscribeImmediate(

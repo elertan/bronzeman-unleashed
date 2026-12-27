@@ -11,6 +11,13 @@ public interface KeyValueStoragePort<K, V> extends AutoCloseable {
 
     CompletableFuture<Void> update(K key, V value);
 
+    /**
+     * Stores the value only if the key has no value yet.
+     *
+     * @return the value that is stored afterwards: the given one, or the one that already existed
+     */
+    CompletableFuture<V> createIfAbsent(K key, V value);
+
     CompletableFuture<Void> updateAll(Map<K, V> map);
 
     CompletableFuture<Void> delete(K key);

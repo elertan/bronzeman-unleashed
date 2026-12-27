@@ -8,10 +8,12 @@ import java.io.IOException;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
 import lombok.AllArgsConstructor;
+import lombok.EqualsAndHashCode;
 import lombok.Getter;
 
 @JsonAdapter(ISOOffsetDateTime.Adapter.class)
 @Getter
+@EqualsAndHashCode
 @AllArgsConstructor
 public final class ISOOffsetDateTime {
 
