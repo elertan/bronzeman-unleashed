@@ -20,6 +20,7 @@ public class FirebaseRealtimeDatabase implements AutoCloseable {
 
     private static final MediaType JSON_MEDIA_TYPE = MediaType.parse(
         "application/json; charset=utf-8");
+    private static final int HTTP_PRECONDITION_FAILED = 412;
 
     private final OkHttpClient httpClient;
     private final Gson gson;
@@ -125,6 +126,19 @@ public class FirebaseRealtimeDatabase implements AutoCloseable {
         return executeJsonRequest(buildJsonRequestWithBody(path, "PUT", data));
     }
 
+    /**
+     * Writes the data only if the path has no value yet.
+     *
+     * @return the value at the path afterwards: the given data, or the value that already existed
+     */
+    public CompletableFuture<JsonElement> putIfAbsent(String path, JsonElement data) {
+        Request request = buildJsonRequestWithBody(path, "PUT", data).newBuilder()
+            .header("if-match", "null_etag")
+            .build();
+        // The body of a 412 is the value that already exists
+        return executeJsonRequest(request, true);
+    }
+
     public CompletableFuture<Void> delete(String path) {
         String url = getUrlForPath(path);
         Request request = getRequestBuilder(url)
@@ -134,6 +148,13 @@ public class FirebaseRealtimeDatabase implements AutoCloseable {
     }
 
     private CompletableFuture<JsonElement> executeJsonRequest(Request request) {
+        return executeJsonRequest(request, false);
+    }
+
+    private CompletableFuture<JsonElement> executeJsonRequest(
+        Request request,
+        boolean acceptPreconditionFailed
+    ) {
         final long startNanos = System.nanoTime();
         final CompletableFuture<JsonElement> future = new CompletableFuture<>();
         final okhttp3.Call call = httpClient.newCall(request);
@@ -161,7 +182,9 @@ public class FirebaseRealtimeDatabase implements AutoCloseable {
             @Override
             public void onResponse(okhttp3.Call c, okhttp3.Response response) {
                 try (okhttp3.Response res = response) {
-                    if (!res.isSuccessful()) {
+                    boolean isAccepted = res.isSuccessful()
+                        || (acceptPreconditionFailed && res.code() == HTTP_PRECONDITION_FAILED);
+                    if (!isAccepted) {
                         String snippet = null;
                         ResponseBody errBody = res.body();
                         if (errBody != null) {

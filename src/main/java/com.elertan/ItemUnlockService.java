@@ -554,7 +554,7 @@ public class ItemUnlockService implements BUPluginLifecycle {
                     null
                 );
                 log.debug("Unlocked item ({}) '{}'", fItemId, fItemName);
-                return unlockedItemsDataProvider.addUnlockedItem(unlockedItem);
+                return unlockedItemsDataProvider.addUnlockedItem(unlockedItem).thenApply(___ -> null);
             });
     }
 
@@ -607,7 +607,11 @@ public class ItemUnlockService implements BUPluginLifecycle {
                     fNote
                 );
                 log.debug("Manually unlocked item ({}) '{}'", fItemId, fItemName);
-                return unlockedItemsDataProvider.addUnlockedItem(unlockedItem);
+                return unlockedItemsDataProvider.addUnlockedItem(unlockedItem).thenAccept(storedItem -> {
+                    if (!unlockedItem.equals(storedItem)) {
+                        throw new IllegalStateException("Item is already unlocked");
+                    }
+                });
             });
     }
 
